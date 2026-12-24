@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { MapPin, Send, CheckCircle, X, Image as ImageIcon } from "lucide-react";
 
 const API_BASE = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000";
+const API_KEY = import.meta.env.VITE_API_KEY as string | undefined;
 
 import {
   SEARCH_DB,
@@ -25,8 +26,7 @@ export default function FieldReportForm({
   onReportSubmitted,
   initialLocation,
 }: FieldReportFormProps) {
-  if (!isOpen) return null;
-
+  // BUG-05 FIX: ALL hooks MUST be called before any early return.
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,21 +47,31 @@ export default function FieldReportForm({
   });
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
 
+  // Sync incoming initialLocation when modal opens from "My Location"
+  useEffect(() => {
+    if (isOpen) {
+      setSubmitted(false);
+      setError(null);
+      if (initialLocation) {
+        setLocation(initialLocation);
+      }
+    }
+  }, [isOpen, initialLocation]);
+
   // When location is captured, auto-select nearest zone + reverse geocode
   useEffect(() => {
     if (!location) return;
 
-    // Auto-select nearest predefined zone
     const nearest = findNearestZone(location.lat, location.lng);
     if (nearest) {
       setForm((prev) => ({ ...prev, zone_id: nearest.id }));
     }
 
-    // Reverse geocode via Nominatim to show place name
+    const controller = new AbortController();
     setReverseGeocoding(true);
     fetch(
       `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${location.lat}&lon=${location.lng}&accept-language=en`,
-      { headers: { "Accept-Language": "en" } }
+      { headers: { "Accept-Language": "en" }, signal: controller.signal }
     )
       .then((r) => r.json())
       .then((data) => {
@@ -69,9 +79,16 @@ export default function FieldReportForm({
         setReverseGeocoding(false);
       })
       .catch(() => {
-        setReverseGeocoding(false);
+        if (!controller.signal.aborted) {
+          setReverseGeocoding(false);
+        }
       });
+
+    return () => controller.abort();
   }, [location]);
+
+  // BUG-05 FIX: Early return AFTER all hooks (useState + useEffect) are declared.
+  if (!isOpen) return null;
 
   const handleGetLocation = async () => {
     setError(null);
@@ -130,13 +147,17 @@ export default function FieldReportForm({
     // zone's stored centroid), so this works for both.
     setLoading(true);
     try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (API_KEY) {
+        headers["X-Api-Key"] = API_KEY;
+      }
       const res = await fetch(`${API_BASE}/reports`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           longitude: location.lng,
           latitude: location.lat,
-          zone_id: isCustomZone(form.zone_id) ? null : parseInt(form.zone_id, 10),
+          zone_id: isCustomZone(form.zone_id) || !form.zone_id ? null : form.zone_id,
           reporter_id: form.reporter_id,
           crack_width: form.crack_width ? parseFloat(form.crack_width) : undefined,
           seepage: form.seepage,
@@ -151,15 +172,15 @@ export default function FieldReportForm({
       }
       setSubmitted(true);
       onReportSubmitted?.();
-    } catch (err: any) {
-      setError(err.message || "Submission failed. Try again.");
+    } catch (err: unknown) {
+      setError((err as Error).message || "Submission failed. Try again.");
     } finally {
       setLoading(false);
     }
   };
 
   // Build zone options: predefined zones + optional custom location
-  const zoneOptions = [
+  const zoneOptions: Zone[] = [
     ...SEARCH_DB.filter((z) => !z.isHistorical),
     ...(location
       ? [
@@ -169,6 +190,10 @@ export default function FieldReportForm({
             lat: location.lat,
             lng: location.lng,
             type: "Anywhere",
+            slope: 3.0,
+            aspect: 180.0,
+            curvature: 0.0,
+            twi: 4.5,
           } as Zone,
         ]
       : []),
@@ -184,7 +209,7 @@ export default function FieldReportForm({
         onClick={onClose}
       >
         <div
-          className="glass-panel rounded-[2rem] p-7 w-full max-w-md shadow-2xl border border-white/10"
+          className="glass-panel rounded-[2rem] p-7 w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl border border-white/10"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex justify-between items-start mb-6">
@@ -238,6 +263,7 @@ export default function FieldReportForm({
                     <MapPin size={14} className="text-blue-400" /> Location
                   </label>
                   <button
+                    type="button"
                     onClick={handleGetLocation}
                     disabled={loading}
                     className="w-full bg-black/40 border border-white/10 rounded-2xl py-3 px-4 text-left text-sm font-semibold text-white hover:bg-white/10 transition-colors flex items-center gap-3 disabled:opacity-50"
@@ -284,6 +310,7 @@ export default function FieldReportForm({
                     <ImageIcon size={14} className="text-orange-400" /> Photo Evidence
                   </label>
                   <button
+                    type="button"
                     onClick={handleCapturePhoto}
                     disabled={loading}
                     className="w-full bg-black/40 border border-white/10 rounded-2xl py-3 px-4 text-left text-sm font-semibold text-white hover:bg-white/10 transition-colors flex items-center gap-3 disabled:opacity-50"
@@ -308,6 +335,7 @@ export default function FieldReportForm({
                         className="w-full h-full object-cover"
                       />
                       <button
+                        type="button"
                         onClick={() => setPhotoDataUrl(null)}
                         className="absolute top-2 right-2 bg-black/60 text-white rounded-full p-1 hover:bg-red-500 transition-colors"
                         title="Remove photo"

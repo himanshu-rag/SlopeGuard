@@ -240,10 +240,20 @@ export async function showCriticalAlert({
 }
 
 /**
- * Request notification permissions (Android 13+).
+ * Request notification permissions (Android 13+ & Web Notifications API).
+ * BUG-24 FIX: Request browser notification permission when not running natively.
  */
 export async function requestNotificationPermissions() {
-  if (!Capacitor.isNativePlatform()) return;
+  if (!Capacitor.isNativePlatform()) {
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+      try {
+        await Notification.requestPermission();
+      } catch (e) {
+        console.warn('[Web] Notification permission request failed:', e);
+      }
+    }
+    return;
+  }
   try {
     await LocalNotifications.requestPermissions();
   } catch (e) {

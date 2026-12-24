@@ -79,7 +79,9 @@ class Infrastructure(Base):
 class FieldReport(Base):
     __tablename__ = "field_reports"
 
-    id = Column(String(36) if not IS_POSTGRES else PG_UUID(as_uuid=True), primary_key=True, default=lambda: str(uuid.uuid4()) if not IS_POSTGRES else uuid.uuid4)
+    # BUG-18 FIX: uuid.uuid4 (without parens) passes the function reference, not a value.
+    # On both Postgres (UUID type) and SQLite (String type) we need to call uuid.uuid4().
+    id = Column(String(36) if not IS_POSTGRES else PG_UUID(as_uuid=True), primary_key=True, default=lambda: str(uuid.uuid4()))
     zone_id = Column(Integer, ForeignKey("terrain_zones.id"), nullable=True)
     geom = Column(_geom('POINT'), nullable=False)
     reporter_id = Column(String)

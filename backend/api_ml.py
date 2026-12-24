@@ -62,7 +62,7 @@ class RiskEngine:
         seq = seq[-30:]  # Always use exactly the last 30 days
 
         if self.trig_session:
-            # Normalize (max observed in the sequence)
+            # Normalize to 500mm global max (must match training normalization in ml/train.py)
             arr   = np.array(seq, dtype=np.float32)
             arr   = arr / 500.0  # Must match global 500mm norm from training
             x     = arr.reshape(1, 30, 1)

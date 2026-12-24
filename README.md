@@ -141,6 +141,24 @@ The synopsis guide breaks down the institutional examination rubric into two cle
 
 ---
 
+---
+
+<h2 id="changelog">🛡️ v2.1 Stability & Pitch-Readiness Overhaul</h2>
+
+> [!NOTE]
+> **Full 25-Bug Audit Resolved:** Hardened frontend, backend, geospatial telemetry, and ML confidence pipelines for live investor demonstrations.
+
+| Area | Upgrade Summary |
+| :--- | :--- |
+| 📱 **Phone-First Android & Mobile UI** | Added [MobileLayout.tsx](frontend/src/components/MobileLayout.tsx) with a velocity-aware draggable spring bottom sheet, `48dp+` thumb navigation (`Map`, `Risk AI`, `Sensors`, `Report`), segmented data tabs, safe-area insets (`viewport-fit=cover`), and explicit Android runtime permissions in [AndroidManifest.xml](frontend/android/app/src/main/AndroidManifest.xml)—while keeping the desktop web command center untouched. |
+| 🗺️ **Real DEM Terrain Inference** | Global searches & GPS lookups now sample 5-point elevations from **Open-Meteo Copernicus 90m DEM** to compute live slope, aspect, curvature, and TWI instead of hardcoded hillside defaults. |
+| 🚑 **Resilient Evacuation Routing** | Upgraded OSRM to HTTPS with timeout protection and an automatic **downslope fallback vector** when offline or rate-limited. |
+| 📋 **Live Field Reports & Photos** | Fixed React Hook ordering in [FieldReportForm.tsx](frontend/src/components/FieldReportForm.tsx), wired `GET /reports` onto the MapLibre canvas, fixed PostgreSQL UUID generation, and enabled base64 image persistence via `/uploads`. |
+| 🧠 **Authentic Risk Metrics** | Replaced static UI placeholders with live backend **classifier decisiveness confidence**, real 3-day vs. 7-day rainfall trend deltas, distinct historical rainfall profiles (**2024 Wayanad** vs. **2013 Kedarnath**), and SQLite spatial impact fallbacks. |
+| 🔒 **Strict TypeScript & Layer Sync** | Eliminated `any` types across core UI components, resolved double-toggle layer state sync bugs in [TopNav.tsx](frontend/src/components/TopNav.tsx), and wired browser/Capacitor critical alert permissions. |
+
+---
+
 <h2 id="setup-guide">🛠️ Local Development</h2>
 
 ### 1. Backend Engine

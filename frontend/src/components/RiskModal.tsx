@@ -1,12 +1,15 @@
+import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, CloudRain, Activity, Shield, Thermometer, Navigation, ShieldAlert, Layers, Check } from 'lucide-react';
+import type { Zone, SimulationResult, ModalType } from '../data/types';
 
 interface RiskModalProps {
-  activeModal: 'lstm' | 'hospital' | 'bridge' | 'factor' | 'xgb' | null;
-  currentZone: any;
-  data: any;
+  activeModal: ModalType | null;
+  currentZone: Zone;
+  data: SimulationResult | null;
   rainData: number[];
   onClose: () => void;
+  onInitiateEvacuation?: () => void;
 }
 
 export default function RiskModal({
@@ -15,11 +18,19 @@ export default function RiskModal({
   data,
   rainData,
   onClose,
+  onInitiateEvacuation,
 }: RiskModalProps) {
+  const [barricadeDispatched, setBarricadeDispatched] = useState(false);
+
   if (!activeModal) return null;
 
+  const cityPrefix = currentZone.name.split(',')[0];
+  const hospitalTitle = currentZone.hospitalName || `${cityPrefix} Regional Health Center`;
+  const corridorTitle = currentZone.corridorName || `${cityPrefix} Primary Corridor`;
+
   const renderLSTMModal = () => {
-    const maxRain = Math.max(...rainData.slice(-7), 50);
+    const recent7 = rainData.slice(-7);
+    const maxRain = Math.max(...recent7, 50);
     return (
       <div>
         <div className="flex items-center gap-3 mb-8">
@@ -33,16 +44,20 @@ export default function RiskModal({
         </div>
 
         <div className="flex items-end gap-3 h-40 mt-4 px-2">
-          {rainData.slice(-7).map((val, i) => (
+          {recent7.map((val, i) => (
             <div key={i} className="flex-1 flex flex-col items-center justify-end group relative h-full">
-              <div className="absolute -top-7 text-[10px] font-bold text-white bg-black/80 px-2 py-1 rounded border border-white/10 opacity-0 group-hover:opacity-100 transition-opacity shadow-lg">{val.toFixed(1)}mm</div>
+              <div className="absolute -top-7 text-[10px] font-bold text-white bg-black/80 px-2 py-1 rounded border border-white/10 opacity-0 group-hover:opacity-100 transition-opacity shadow-lg">
+                {val.toFixed(1)}mm
+              </div>
               <motion.div
                 initial={{ height: 0 }}
                 animate={{ height: `${Math.max(8, (val / maxRain) * 100)}%` }}
-                transition={{ delay: i * 0.1, type: "spring", stiffness: 100 }}
+                transition={{ delay: i * 0.1, type: 'spring', stiffness: 100 }}
                 className="w-full bg-gradient-to-t from-blue-600/40 to-blue-400/80 rounded-t-lg hover:to-blue-400 transition-all cursor-pointer shadow-[0_0_15px_rgba(59,130,246,0.2)]"
               />
-              <div className="text-[9px] text-gray-500 font-extrabold uppercase mt-3">T-{6 - i}</div>
+              <div className="text-[9px] text-gray-500 font-extrabold uppercase mt-3">
+                T-{recent7.length - 1 - i}
+              </div>
             </div>
           ))}
         </div>
@@ -51,6 +66,15 @@ export default function RiskModal({
   };
 
   const renderHospitalModal = () => {
+    const exposureLabel =
+      data?.risk_level === 'CRITICAL'
+        ? '100% Slide Exposure'
+        : data?.risk_level === 'HIGH'
+          ? 'High Corridor Exposure'
+          : data?.risk_level === 'MEDIUM'
+            ? 'Moderate Corridor Exposure'
+            : 'Low Zone Exposure';
+
     return (
       <div className="flex flex-col h-full">
         <div className="flex items-center justify-between mb-8 pb-6 border-b border-white/10">
@@ -59,13 +83,18 @@ export default function RiskModal({
               <Activity size={28} className="text-blue-400" />
             </div>
             <div>
-              <h3 className="text-2xl font-black text-white tracking-tight">{currentZone.name.split(",")[0]} District Hospital</h3>
-              <p className="text-[10px] text-red-400 font-black uppercase tracking-[0.2em] mt-1">100% Slide Exposure</p>
+              <h3 className="text-xl font-black text-white tracking-tight">{hospitalTitle}</h3>
+              <p className="text-[10px] text-red-400 font-black uppercase tracking-[0.2em] mt-1">{exposureLabel}</p>
             </div>
           </div>
-          <div className="text-right">
-            <div className="text-3xl font-black text-white">{Math.round(200 + currentZone.slope * 4)}</div>
-            <div className="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Active Beds</div>
+          {/* BUG-11 FIX: Display curated real hospital bed capacity instead of 200 + slope*4 */}
+          <div className="text-right shrink-0 ml-2">
+            <div className="text-3xl font-black text-white">
+              {currentZone.hospitalCapacity ?? '—'}
+            </div>
+            <div className="text-[10px] text-gray-500 font-bold uppercase tracking-widest">
+              {currentZone.hospitalCapacity ? 'Ref. Beds' : 'Unverified'}
+            </div>
           </div>
         </div>
 
@@ -73,27 +102,36 @@ export default function RiskModal({
           <div className="bg-white/5 p-4 rounded-2xl flex justify-between items-center border border-white/5">
             <div className="flex items-center gap-3">
               <Thermometer size={16} className="text-gray-400" />
-              <span className="text-xs font-bold text-gray-300">Backup Generators</span>
+              <span className="text-xs font-bold text-gray-300">Preparedness Profile (Simulated)</span>
             </div>
-            <span className="text-xs font-black text-green-400">48 HRS (FULL)</span>
+            <span className="text-xs font-black text-green-400">STANDBY READY</span>
           </div>
           <div className="bg-white/5 p-4 rounded-2xl flex justify-between items-center border border-white/5">
             <div className="flex items-center gap-3">
               <Navigation size={16} className="text-gray-400" />
-              <span className="text-xs font-bold text-gray-300">Helipad Status</span>
+              <span className="text-xs font-bold text-gray-300">Evacuation Access</span>
             </div>
-            <span className="text-xs font-black text-white">OPERATIONAL</span>
+            <span className="text-xs font-black text-white">
+              {data?.risk_level === 'CRITICAL' ? 'RESTRICTED' : 'OPEN'}
+            </span>
           </div>
         </div>
 
-        <button className="w-full py-4 bg-red-600 hover:bg-red-500 transition-colors rounded-2xl font-black text-white tracking-widest uppercase text-xs flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(220,38,38,0.4)]">
-          <Shield size={16} /> Initiate Evacuation Protocol
+        <button
+          onClick={() => {
+            onClose();
+            onInitiateEvacuation?.();
+          }}
+          className="w-full py-4 bg-red-600 hover:bg-red-500 transition-colors rounded-2xl font-black text-white tracking-widest uppercase text-xs flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(220,38,38,0.4)]"
+        >
+          <Shield size={16} /> Map Evacuation Protocol
         </button>
       </div>
     );
   };
 
   const renderBridgeModal = () => {
+    const isSevere = data?.risk_level === 'CRITICAL' || data?.risk_level === 'HIGH';
     return (
       <div className="flex flex-col h-full">
         <div className="flex items-center justify-between mb-8 pb-6 border-b border-white/10">
@@ -102,7 +140,7 @@ export default function RiskModal({
               <Layers size={28} className="text-orange-400" />
             </div>
             <div>
-              <h3 className="text-2xl font-black text-white tracking-tight">{currentZone.name.split(",")[0]} Route 42</h3>
+              <h3 className="text-xl font-black text-white tracking-tight">{corridorTitle}</h3>
               <p className="text-[10px] text-orange-400 font-black uppercase tracking-[0.2em] mt-1">Primary Evac Route</p>
             </div>
           </div>
@@ -110,26 +148,46 @@ export default function RiskModal({
 
         <div className="space-y-3 mb-8">
           <div className="bg-white/5 p-4 rounded-2xl flex justify-between items-center border border-white/5">
-            <span className="text-xs font-bold text-gray-300">Traffic Volume</span>
-            <span className="text-xs font-black text-red-400">SEVERE (JAMMED)</span>
+            <span className="text-xs font-bold text-gray-300">Corridor Exposure (Demo Telemetry)</span>
+            <span className={`text-xs font-black ${isSevere ? 'text-red-400' : 'text-emerald-400'}`}>
+              {isSevere ? 'ELEVATED RISK' : 'CLEAR'}
+            </span>
           </div>
           <div className="bg-white/5 p-4 rounded-2xl flex justify-between items-center border border-white/5">
-            <span className="text-xs font-bold text-gray-300">Structural Integrity</span>
-            <span className="text-xs font-black text-yellow-500">WARNING - STRAIN</span>
+            <span className="text-xs font-bold text-gray-300">Slope Stability Along Axis</span>
+            <span className={`text-xs font-black ${currentZone.slope >= 45 ? 'text-yellow-500' : 'text-emerald-400'}`}>
+              {currentZone.slope >= 45 ? 'STEEP GRADE CAUTION' : 'STABLE GRADE'}
+            </span>
           </div>
         </div>
 
-        <button className="w-full py-4 bg-orange-600 hover:bg-orange-500 transition-colors rounded-2xl font-black text-white tracking-widest uppercase text-xs flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(234,88,12,0.4)]">
-          <Shield size={16} /> Deploy Police Barricades
+        <button
+          onClick={() => setBarricadeDispatched(true)}
+          className={`w-full py-4 transition-colors rounded-2xl font-black text-white tracking-widest uppercase text-xs flex items-center justify-center gap-2 ${
+            barricadeDispatched
+              ? 'bg-emerald-600 shadow-[0_0_20px_rgba(16,185,129,0.4)]'
+              : 'bg-orange-600 hover:bg-orange-500 shadow-[0_0_20px_rgba(234,88,12,0.4)]'
+          }`}
+        >
+          {barricadeDispatched ? <Check size={16} /> : <Shield size={16} />}
+          {barricadeDispatched ? 'Barricade Advisory Logged' : 'Log Traffic Advisory'}
         </button>
       </div>
     );
   };
 
   const renderFactorModal = () => {
-    const recommendation = data.reason_code === 'HIGH_TERRAIN_SUSCEPTIBILITY'
-      ? "The physical geometry of this zone is highly unstable. While current weather is not extreme, any minor seismic activity or sudden cloudburst will result in immediate catastrophic failure. Pre-position heavy excavation equipment at the base and restrict heavy transit."
-      : "The soil has reached absolute saturation due to prolonged rainfall. The terrain itself is moderately stable, but the hydrostatic pressure is critical. Initiate mandatory evacuation of all structures within a 500m radius of the slope base immediately.";
+    const code = data?.reason_code || 'NOMINAL';
+    const recommendation =
+      code.includes('HIGH_TERRAIN_SUSCEPTIBILITY') && code.includes('HIGH_ANTECEDENT_RAINFALL')
+        ? 'Both terrain geometry and antecedent soil saturation are critical. Initiate immediate evacuation of downslope settlements and halt heavy transit along exposed highway corridors.'
+        : code === 'HIGH_TERRAIN_SUSCEPTIBILITY'
+          ? 'The physical geometry of this zone is highly unstable. While current weather is not extreme, any sudden cloudburst or seismic tremor can trigger slope failure. Restrict heavy construction and monitor crest inclinometers.'
+          : code === 'HIGH_ANTECEDENT_RAINFALL'
+            ? 'The soil has reached high saturation due to prolonged rainfall. Hydrostatic pore pressure is elevated—issue local drainage advisories and monitor base seepage.'
+            : code === 'COMPOUND_MODERATE_RISK'
+              ? 'Neither slope nor rainfall is extreme independently, but their combined effect raises compound instability risk. Keep field teams on standby.'
+              : 'Terrain and precipitation parameters remain within nominal thresholds. Continue automated 30-day rolling rainfall and IoT telemetry monitoring.';
 
     return (
       <div className="flex flex-col h-full">
@@ -153,7 +211,8 @@ export default function RiskModal({
             <div>
               <h4 className="text-sm font-bold text-white mb-1.5">Terrain Assessment</h4>
               <p className="text-xs text-gray-400 leading-relaxed">
-                This region is characterized by a steep <strong>{currentZone.slope}°</strong> slope and a high Topographic Wetness Index of <strong>{currentZone.twi}</strong>. Our machine learning models indicate that the natural physical geometry of this landmass is inherently unstable and highly susceptible to gravitational failure.
+                This region is characterized by a <strong>{currentZone.slope}°</strong> slope and a Topographic Wetness Index of <strong>{currentZone.twi}</strong>
+                {currentZone.isEstimated ? ' (derived from Open-Meteo 90m DEM).' : '.'}
               </p>
             </div>
           </div>
@@ -165,7 +224,7 @@ export default function RiskModal({
             <div>
               <h4 className="text-sm font-bold text-white mb-1.5">Weather Trigger Analysis</h4>
               <p className="text-xs text-gray-400 leading-relaxed">
-                Over the past 30 days, this zone has absorbed significant precipitation. While the rainfall volume alone might not be unprecedented, when combined with the severe slope angle, the internal hydrostatic pressure of the soil is rapidly approaching critical limits.
+                Over the past 30 days, this zone recorded <strong>{rainData.reduce((a, b) => a + b, 0).toFixed(1)}mm</strong> cumulative precipitation, yielding an LSTM trigger probability of <strong>{((data?.trigger_probability ?? 0) * 100).toFixed(1)}%</strong>.
               </p>
             </div>
           </div>
@@ -182,6 +241,10 @@ export default function RiskModal({
   };
 
   const renderXGBModal = () => {
+    // BUG-17 FIX: Use genuine Copernicus DEM / curated zone elevation instead of lat * slope * 2.5
+    const elevDisplay = currentZone.elevation !== undefined ? Math.round(currentZone.elevation) : null;
+    const elevBarPct = elevDisplay !== null ? Math.min(95, Math.max(5, Math.round((elevDisplay / 4000) * 100))) : 10;
+
     return (
       <div className="flex flex-col h-full">
         <div className="flex items-center gap-5 mb-8 pb-6 border-b border-white/10 relative">
@@ -191,7 +254,9 @@ export default function RiskModal({
           </div>
           <div className="relative z-10">
             <h3 className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white to-gray-400 tracking-tight">Terrain Topology</h3>
-            <p className="text-[10px] text-orange-400 font-black uppercase tracking-[0.2em] mt-1.5 drop-shadow-sm">Static Geomorphology</p>
+            <p className="text-[10px] text-orange-400 font-black uppercase tracking-[0.2em] mt-1.5 drop-shadow-sm">
+              {currentZone.isEstimated ? 'Copernicus DEM Geomorphology' : 'Static Geomorphology'}
+            </p>
           </div>
         </div>
 
@@ -204,7 +269,10 @@ export default function RiskModal({
                   <div className="w-1.5 h-1.5 rounded-full bg-orange-500 shadow-[0_0_8px_rgba(249,115,22,0.8)]" />
                   <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Slope Angle</div>
                 </div>
-                <div className="text-5xl font-black text-white tracking-tighter">{currentZone.slope}<span className="text-2xl text-orange-500 ml-1">°</span></div>
+                <div className="text-5xl font-black text-white tracking-tighter">
+                  {currentZone.slope}
+                  <span className="text-2xl text-orange-500 ml-1">°</span>
+                </div>
               </div>
               <div className="relative w-[80px] h-[80px]">
                 <svg width="100%" height="100%" viewBox="0 0 100 100" className="drop-shadow-[0_0_15px_rgba(249,115,22,0.4)]">
@@ -227,9 +295,17 @@ export default function RiskModal({
               <div className="w-1.5 h-1.5 rounded-full bg-yellow-500 shadow-[0_0_8px_rgba(234,179,8,0.8)]" />
               <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Elevation</div>
             </div>
-            <div className="text-3xl font-black text-white tracking-tight">{Math.round(Math.abs(currentZone.lat * currentZone.slope * 2.5))}<span className="text-lg text-yellow-500 ml-1">m</span></div>
+            <div className="text-3xl font-black text-white tracking-tight">
+              {elevDisplay ?? '—'}
+              {elevDisplay !== null && <span className="text-lg text-yellow-500 ml-1">m</span>}
+            </div>
             <div className="mt-5 h-1.5 w-full bg-black/60 rounded-full overflow-hidden border border-white/5">
-              <motion.div initial={{ width: 0 }} animate={{ width: `${Math.min(95, currentZone.slope * 1.2).toFixed(0)}%` }} transition={{ delay: 0.2, type: "spring", stiffness: 100 }} className="h-full bg-gradient-to-r from-yellow-600 to-yellow-400 rounded-full shadow-[0_0_15px_rgba(234,179,8,0.6)]" />
+              <motion.div
+                initial={{ width: 0 }}
+                animate={{ width: `${elevBarPct}%` }}
+                transition={{ delay: 0.2, type: 'spring', stiffness: 100 }}
+                className="h-full bg-gradient-to-r from-yellow-600 to-yellow-400 rounded-full shadow-[0_0_15px_rgba(234,179,8,0.6)]"
+              />
             </div>
           </div>
 
@@ -238,9 +314,14 @@ export default function RiskModal({
               <div className="w-1.5 h-1.5 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]" />
               <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Wetness (TWI)</div>
             </div>
-            <div className="text-3xl font-black text-white tracking-tight">{currentZone.twi}<span className="text-lg text-red-500 ml-1"></span></div>
+            <div className="text-3xl font-black text-white tracking-tight">{currentZone.twi}</div>
             <div className="mt-5 h-1.5 w-full bg-black/60 rounded-full overflow-hidden border border-white/5">
-              <motion.div initial={{ width: 0 }} animate={{ width: `${Math.min(95, (currentZone.twi / 20) * 100).toFixed(0)}%` }} transition={{ delay: 0.3, type: "spring", stiffness: 100 }} className="h-full bg-gradient-to-r from-red-600 to-red-400 rounded-full shadow-[0_0_15px_rgba(239,68,68,0.6)]" />
+              <motion.div
+                initial={{ width: 0 }}
+                animate={{ width: `${Math.min(95, (currentZone.twi / 20) * 100).toFixed(0)}%` }}
+                transition={{ delay: 0.3, type: 'spring', stiffness: 100 }}
+                className="h-full bg-gradient-to-r from-red-600 to-red-400 rounded-full shadow-[0_0_15px_rgba(239,68,68,0.6)]"
+              />
             </div>
           </div>
         </div>
@@ -270,9 +351,9 @@ export default function RiskModal({
             initial={{ scale: 0.9, y: 20, opacity: 0 }}
             animate={{ scale: 1, y: 0, opacity: 1 }}
             exit={{ scale: 0.9, y: 20, opacity: 0 }}
-            transition={{ type: "spring", damping: 25, stiffness: 300 }}
-            className="glass-panel rounded-[2rem] p-7 w-[480px] relative overflow-hidden shadow-2xl"
-            onClick={e => e.stopPropagation()}
+            transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+            className="glass-panel rounded-[2rem] p-6 sm:p-7 w-full max-w-[480px] max-h-[85dvh] overflow-y-auto relative shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
           >
             <button onClick={onClose} className="absolute top-4 right-4 text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 p-2 rounded-full transition-colors">
               <X size={16} />

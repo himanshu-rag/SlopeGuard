@@ -1,8 +1,9 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { Wifi, Radio, Cpu } from 'lucide-react';
+import type { TelemetryEvent } from '../data/types';
 
 interface TelemetryPanelProps {
-  telemetry: any[];
+  telemetry: TelemetryEvent[];
   dvrEvent: string | null;
 }
 

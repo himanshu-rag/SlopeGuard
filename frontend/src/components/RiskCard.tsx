@@ -1,13 +1,21 @@
 import { motion } from 'framer-motion';
-import { MapPin, CloudRain, Activity, AlertTriangle, TrendingUp } from 'lucide-react';
+import { MapPin, CloudRain, Activity, AlertTriangle, TrendingUp, TrendingDown, Minus } from 'lucide-react';
+import type {
+  Zone,
+  SimulationResult,
+  ModalType,
+  RiskLevel,
+  RiskStyleEntry,
+} from '../data/types';
 
 interface RiskCardProps {
-  currentZone: any;
-  data: any;
+  currentZone: Zone;
+  data: SimulationResult | null;
   loading: boolean;
   dvrEvent: string | null;
-  riskStyles: any;
-  setActiveModal: (modal: any) => void;
+  rainData: number[];
+  riskStyles: Record<RiskLevel, RiskStyleEntry>;
+  setActiveModal: (modal: ModalType | null) => void;
 }
 
 export default function RiskCard({
@@ -15,10 +23,36 @@ export default function RiskCard({
   data,
   loading,
   dvrEvent,
+  rainData,
   riskStyles,
   setActiveModal,
 }: RiskCardProps) {
-  const style = riskStyles[data?.risk_level as keyof typeof riskStyles] || riskStyles.LOW;
+  const style = riskStyles[data?.risk_level ?? 'LOW'] || riskStyles.LOW;
+
+  // BUG-10 FIX: Derive confidence tier from backend-computed confidence score
+  const confidenceVal = data?.confidence ?? null;
+  const confidenceLabel =
+    confidenceVal === null
+      ? 'Computing'
+      : confidenceVal >= 75
+        ? `High (${confidenceVal.toFixed(0)}%)`
+        : confidenceVal >= 45
+          ? `Moderate (${confidenceVal.toFixed(0)}%)`
+          : `Low (${confidenceVal.toFixed(0)}%)`;
+
+  // BUG-09 FIX: Compute actual recent 3-day vs prior 7-day rainfall trend instead of hardcoded +4.2%
+  const computeRainTrend = () => {
+    if (rainData.length < 10) return { label: `${(rainData[rainData.length - 1] ?? 0).toFixed(0)}mm 24h`, isUp: false, isDown: false };
+    const recent3 = rainData.slice(-3).reduce((a, b) => a + b, 0) / 3;
+    const prev7 = rainData.slice(-10, -3).reduce((a, b) => a + b, 0) / 7;
+    if (prev7 < 0.5 && recent3 < 0.5) return { label: 'DRY', isUp: false, isDown: false };
+    const baseline = Math.max(1, prev7);
+    const pct = Math.min(999, Math.round(((recent3 - prev7) / baseline) * 100));
+    if (pct > 5) return { label: `+${pct}% 3d`, isUp: true, isDown: false };
+    if (pct < -5) return { label: `${pct}% 3d`, isUp: false, isDown: true };
+    return { label: 'STEADY', isUp: false, isDown: false };
+  };
+  const rainTrend = computeRainTrend();
 
   return (
     <div className="glass-panel rounded-[2rem] p-6 relative overflow-hidden">
@@ -49,7 +83,9 @@ export default function RiskCard({
             </div>
             <div className="pb-3">
               <div className={`text-sm font-bold tracking-wide ${style.title}`}>{data.risk_level} RISK</div>
-              <div className="text-[10px] text-gray-500 uppercase tracking-widest mt-1 font-semibold">AI Confidence: High</div>
+              <div className="text-[10px] text-gray-500 uppercase tracking-widest mt-1 font-semibold">
+                AI Confidence: {confidenceLabel}
+              </div>
             </div>
           </div>
 
@@ -63,8 +99,9 @@ export default function RiskCard({
               </div>
               <div className="flex items-end justify-between relative z-10">
                 <div className="text-2xl font-bold text-white tracking-tight">{(data.trigger_probability * 100)?.toFixed(1)}%</div>
-                <div className="flex items-center gap-1 text-[9px] font-bold text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded-md border border-red-500/20 shadow-sm">
-                  <TrendingUp size={10} /> +4.2%
+                <div className={`flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded-md border shadow-sm ${rainTrend.isUp ? 'text-red-400 bg-red-500/10 border-red-500/20' : rainTrend.isDown ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20' : 'text-gray-400 bg-white/5 border-white/10'}`}>
+                  {rainTrend.isUp ? <TrendingUp size={10} /> : rainTrend.isDown ? <TrendingDown size={10} /> : <Minus size={10} />}
+                  {rainTrend.label}
                 </div>
               </div>
               <svg className="absolute bottom-0 left-0 w-full h-12 opacity-30 group-hover:opacity-50 transition-opacity" viewBox="0 0 100 30" preserveAspectRatio="none">
@@ -88,7 +125,7 @@ export default function RiskCard({
               <div className="flex items-end justify-between relative z-10">
                 <div className="text-2xl font-bold text-white tracking-tight">{(data.susceptibility_probability * 100)?.toFixed(1)}%</div>
                 <div className="text-[9px] font-bold text-gray-500 bg-white/5 px-1.5 py-0.5 rounded-md border border-white/10 shadow-sm">
-                  STATIC
+                  {currentZone.isEstimated ? 'DEM EST' : 'STATIC'}
                 </div>
               </div>
               <svg className="absolute bottom-0 left-0 w-full h-12 opacity-20 group-hover:opacity-40 transition-opacity" viewBox="0 0 100 30" preserveAspectRatio="none">
