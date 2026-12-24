@@ -33,6 +33,8 @@ app.add_middleware(
         "http://10.154.148.46:8000",
         "https://slope-guard-phi.vercel.app",
         "capacitor://localhost",
+        "ionic://localhost",
+        "https://localhost",
         "http://localhost",
     ],
     allow_credentials=True,
@@ -61,7 +63,10 @@ async def verify_api_key(x_api_key: Optional[str] = Header(None)):
 # DATABASE DEPENDENCY
 # ─────────────────────────────────────────────────────────────
 from sqlalchemy.orm import Session
-from database import SessionLocal, IS_POSTGRES, get_db
+from database import SessionLocal, IS_POSTGRES, get_db, Base, engine
+import models  # Register all ORM models before create_all
+
+Base.metadata.create_all(bind=engine)
 
 
 @app.get("/")

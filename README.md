@@ -150,7 +150,7 @@ The synopsis guide breaks down the institutional examination rubric into two cle
 
 | Area | Upgrade Summary |
 | :--- | :--- |
-| 📱 **Phone-First Android & Mobile UI** | Added [MobileLayout.tsx](frontend/src/components/MobileLayout.tsx) with a velocity-aware draggable spring bottom sheet, `48dp+` thumb navigation (`Map`, `Risk AI`, `Sensors`, `Report`), segmented data tabs, safe-area insets (`viewport-fit=cover`), and explicit Android runtime permissions in [AndroidManifest.xml](frontend/android/app/src/main/AndroidManifest.xml)—while keeping the desktop web command center untouched. |
+| 📱 **Phone-First Android & Mobile UI** | Added [MobileLayout.tsx](frontend/src/components/MobileLayout.tsx) with a velocity-aware draggable spring bottom sheet, `48dp+` thumb navigation (`Map`, `Risk AI`, `Sensors`, `Report`), segmented data tabs, safe-area insets (`viewport-fit=cover`), explicit Android permissions in [AndroidManifest.xml](frontend/android/app/src/main/AndroidManifest.xml), and pure-NumPy inference + `https://localhost` Capacitor CORS support for cloud deployments. |
 | 🗺️ **Real DEM Terrain Inference** | Global searches & GPS lookups now sample 5-point elevations from **Open-Meteo Copernicus 90m DEM** to compute live slope, aspect, curvature, and TWI instead of hardcoded hillside defaults. |
 | 🚑 **Resilient Evacuation Routing** | Upgraded OSRM to HTTPS with timeout protection and an automatic **downslope fallback vector** when offline or rate-limited. |
 | 📋 **Live Field Reports & Photos** | Fixed React Hook ordering in [FieldReportForm.tsx](frontend/src/components/FieldReportForm.tsx), wired `GET /reports` onto the MapLibre canvas, fixed PostgreSQL UUID generation, and enabled base64 image persistence via `/uploads`. |

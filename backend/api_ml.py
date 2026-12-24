@@ -39,10 +39,8 @@ class RiskEngine:
         Falls back to physics-based heuristic if model is not loaded.
         """
         if self.susc_model:
-            import pandas as pd
-            df = pd.DataFrame([[slope_deg, aspect_deg, curvature, twi]],
-                              columns=['slope_deg', 'aspect_deg', 'curvature', 'twi'])
-            return float(self.susc_model.predict_proba(df)[0][1])
+            features = np.array([[slope_deg, aspect_deg, curvature, twi]], dtype=np.float32)
+            return float(self.susc_model.predict_proba(features)[0][1])
 
         # Fallback: geotechnical heuristic (angle-of-repose based)
         slope_factor = max(0.0, (slope_deg - 15.0) / 50.0)  # Normalised: 15° = stable, 65° = certain failure
